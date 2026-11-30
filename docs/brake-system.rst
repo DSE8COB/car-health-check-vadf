@@ -11,7 +11,7 @@ System Overview
 ---------------
 
 The |EBS| shall provide safe and predictable deceleration
-under all supported operating conditions.
+under all supported operating conditions should be met.
 
 The system continuously evaluates vehicle speed, requested
 brake pressure and actual brake pressure to determine the
