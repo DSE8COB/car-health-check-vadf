@@ -634,6 +634,29 @@
     font-size: 12px;
 }
 
+.review-changes-actions {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 6px;
+}
+
+.review-diff-toggle {
+    padding: 6px 8px;
+    border: 1px solid #90a4ae;
+    border-radius: 3px;
+    color: #ffffff;
+    background: transparent;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.review-diff-toggle:hover {
+    background: rgba(255, 255, 255, 0.16);
+}
+
 #review-changes-close {
     width: 34px;
     height: 34px;
@@ -800,6 +823,19 @@
     border-bottom: 3px solid #ef6c00;
     color: inherit;
     background: #ffe0b2;
+}
+
+.review-pr-diff-disabled .review-pr-change,
+.review-pr-diff-disabled .review-pr-change-focus {
+    border-bottom: 0;
+    background: transparent;
+    box-shadow: none;
+    outline: none;
+    text-decoration: none;
+}
+
+.review-pr-diff-disabled .review-pr-change {
+    cursor: text;
 }
 
 .review-before-after {

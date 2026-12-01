@@ -2,13 +2,16 @@
     "use strict";
 
     const STORAGE_KEY = "sphinx-review-findings-v1";
+    const DIFF_HIGHLIGHTS_KEY = "sphinx-review-diff-highlights-v1";
     const PATCH_URL = "/pr-diff.patch";
 
     let selectedRange = null;
     let selectedText = "";
     let pullRequestChanges = [];
+    let diffHighlightsEnabled = true;
 
     document.addEventListener("DOMContentLoaded", async function () {
+        restoreDiffHighlightPreference();
         createSelectionButton();
         createFindingModal();
         createFindingsSidebar();
@@ -427,6 +430,38 @@
      * PR DIFF SUPPORT
      * ========================================================== */
 
+    function restoreDiffHighlightPreference() {
+        try {
+            diffHighlightsEnabled = localStorage.getItem(DIFF_HIGHLIGHTS_KEY) !== "false";
+        } catch (error) {
+            console.error("Unable to retrieve PR diff highlight preference:", error);
+        }
+        document.body.classList.toggle("review-pr-diff-disabled", !diffHighlightsEnabled);
+    }
+
+    function toggleDiffHighlights() {
+        diffHighlightsEnabled = !diffHighlightsEnabled;
+        document.body.classList.toggle("review-pr-diff-disabled", !diffHighlightsEnabled);
+
+        try {
+            localStorage.setItem(DIFF_HIGHLIGHTS_KEY, String(diffHighlightsEnabled));
+        } catch (error) {
+            console.error("Unable to save PR diff highlight preference:", error);
+        }
+
+        updateDiffHighlightButton();
+    }
+
+    function updateDiffHighlightButton() {
+        const button = document.getElementById("review-diff-toggle");
+        if (!button) return;
+        button.textContent = diffHighlightsEnabled ? "Diff: On" : "Diff: Off";
+        button.setAttribute("aria-pressed", String(diffHighlightsEnabled));
+        button.title = diffHighlightsEnabled
+            ? "Disable inline PR diff highlights"
+            : "Enable inline PR diff highlights";
+    }
+
     async function loadPullRequestDiff() {
         try {
             const response = await fetch(PATCH_URL, { cache: "no-store" });
@@ -676,10 +711,14 @@
                     <h3>PR Changes</h3>
                     <span>${modified} modified, ${added} added, ${deleted} deleted</span>
                 </div>
-                <button id="review-changes-close" type="button" aria-label="Close PR changes panel">&times;</button>
+                <div class="review-changes-actions">
+                    <button id="review-diff-toggle" class="review-diff-toggle" type="button" aria-pressed="true">Diff: On</button>
+                    <button id="review-changes-close" type="button" aria-label="Close PR changes panel">&times;</button>
+                </div>
             </div>
             <div id="review-pr-changes-list"></div>`;
         document.body.appendChild(panel);
+        updateDiffHighlightButton();
 
         const openButton = document.createElement("button");
         openButton.id = "review-changes-open";
@@ -692,6 +731,7 @@
             panel.classList.add("review-changes-hidden");
             openButton.style.display = "block";
         });
+        document.getElementById("review-diff-toggle").addEventListener("click", toggleDiffHighlights);
 
         openButton.addEventListener("click", function () {
             panel.classList.remove("review-changes-hidden");
