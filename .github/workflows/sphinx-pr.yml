@@ -4,9 +4,22 @@ on:
   pull_request:
     types: [opened, synchronize, reopened]
 
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
 jobs:
   build-sphinx:
     runs-on: ubuntu-latest
+
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
 
     steps:
       - name: Checkout PR
@@ -27,6 +40,7 @@ jobs:
       - name: Generate Pull Request Diff
         run: |
           git fetch origin ${{ github.base_ref }}
+          mkdir -p RT
           git diff origin/${{ github.base_ref }}...HEAD > RT/pr-diff.patch
 
       - name: Build Sphinx
@@ -39,8 +53,21 @@ jobs:
           cp RT/reviewtool.css docs/_build/_static/reviewtool.css
           cp RT/pr-diff.patch docs/_build/pr-diff.patch
 
+      - name: Prepare GitHub Pages
+        run: |
+          touch docs/_build/.nojekyll
+
       - name: Upload Sphinx Website
         uses: actions/upload-artifact@v4
         with:
           name: sphinx-pr-${{ github.event.pull_request.number }}
           path: docs/_build
+
+      - name: Upload GitHub Pages Artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs/_build
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
