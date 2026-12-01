@@ -1,0 +1,73 @@
+name: Build Sphinx for Pull Request
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  build-sphinx:
+    runs-on: ubuntu-latest
+
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Checkout PR
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Sphinx
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install sphinx sphinx-rtd-theme
+
+      - name: Generate Pull Request Diff
+        run: |
+          git fetch origin ${{ github.base_ref }}
+          mkdir -p RT
+          git diff origin/${{ github.base_ref }}...HEAD > RT/pr-diff.patch
+
+      - name: Build Sphinx
+        run: |
+          sphinx-build -b html docs docs/_build
+
+      - name: Copy ReviewTool files
+        run: |
+          cp RT/reviewtool.js docs/_build/_static/reviewtool.js
+          cp RT/reviewtool.css docs/_build/_static/reviewtool.css
+          cp RT/pr-diff.patch docs/_build/pr-diff.patch
+
+      - name: Prepare GitHub Pages
+        run: |
+          touch docs/_build/.nojekyll
+
+      - name: Upload Sphinx Website
+        uses: actions/upload-artifact@v4
+        with:
+          name: sphinx-pr-${{ github.event.pull_request.number }}
+          path: docs/_build
+
+      - name: Upload GitHub Pages Artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs/_build
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
