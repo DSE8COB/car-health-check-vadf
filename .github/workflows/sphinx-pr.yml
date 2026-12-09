@@ -1,25 +1,16 @@
-name: Build Sphinx for Pull Request
+name: Build Sphinx PR validation
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, edited, closed]
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: github-pages
-  cancel-in-progress: false
 
 jobs:
-  build-sphinx:
+  validate:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
-
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
 
     steps:
       - name: Checkout PR
@@ -41,7 +32,7 @@ jobs:
         run: |
           git fetch origin ${{ github.base_ref }}
           mkdir -p RT
-          git diff origin/${{ github.base_ref }}...HEAD > RT/pr-diff.patch
+          git diff origin/${{ github.base_ref }}...HEAD -- docs > RT/pr-diff.patch
 
       - name: Build Sphinx
         run: |
@@ -49,25 +40,34 @@ jobs:
 
       - name: Copy ReviewTool files
         run: |
+          mkdir -p docs/_build/_static
+
           cp RT/reviewtool.js docs/_build/_static/reviewtool.js
           cp RT/reviewtool.css docs/_build/_static/reviewtool.css
           cp RT/pr-diff.patch docs/_build/pr-diff.patch
 
-      - name: Prepare GitHub Pages
+      - name: Add Python Local Server
         run: |
-          touch docs/_build/.nojekyll
+          cat > docs/_build/run.py <<'PY'
+          from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
+          from functools import partial
+          from pathlib import Path
+          import webbrowser
 
-      - name: Upload Sphinx Website
+          root = Path(__file__).resolve().parent
+          handler = partial(SimpleHTTPRequestHandler, directory=str(root))
+
+          server = ThreadingHTTPServer(("127.0.0.1", 8000), handler)
+
+          print("ReviewTool: http://localhost:8000")
+          webbrowser.open("http://localhost:8000")
+
+          server.serve_forever()
+          PY
+
+      - name: Upload PR Review Package
         uses: actions/upload-artifact@v4
         with:
           name: sphinx-pr-${{ github.event.pull_request.number }}
           path: docs/_build
-
-      - name: Upload GitHub Pages Artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: docs/_build
-
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+          retention-days: 30
