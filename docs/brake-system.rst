@@ -11,7 +11,7 @@ System Overview
 ---------------
 
 The |EBS| shall provide safe and predictable deceleration
-declaration should be compliant and ASPICE relevant
+declaration should be compliant and ASPICE relevant 100345SD
 under all supported operating conditions should be met, lets check the final change.
 
 The system continuously evaluates vehicle speed, requested
@@ -20,7 +20,7 @@ required braking mode.
 
 .. warning::
 
-   In operating modes where ``vehicle.speed > 5 km/h``,
+   In operating modes where ``vehicle.speed > 7 km/h``,
    emergency braking has **highest priority** and shall
    override ``NORMAL_BRAKE_REQUEST``.
 
