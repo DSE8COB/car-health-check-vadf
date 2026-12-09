@@ -30,7 +30,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install sphinx sphinx-rtd-theme
+      - name: Install Sphinx dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install sphinx sphinx-rtd-theme myst-parser
       - name: Build main and PR sites
         env:
           GH_TOKEN: ${{ github.token }}
@@ -61,7 +64,6 @@ jobs:
           from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
           from pathlib import Path
           import webbrowser
-
           root = Path(__file__).resolve().parent
           server = ThreadingHTTPServer(('127.0.0.1', 8000), partial(SimpleHTTPRequestHandler, directory=str(root)))
           print('Review available at http://127.0.0.1:8000')
