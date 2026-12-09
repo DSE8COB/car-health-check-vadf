@@ -34,7 +34,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install sphinx sphinx-rtd-theme myst-parser
-      - name: Build main and PR sites
+      - name: Build documentation and review packages
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -44,111 +44,111 @@ jobs:
           sphinx-build -b html docs site
           touch site/.nojekyll
           mkdir -p site/reviews site/downloads packages
-
-          # PR title is the 'PR name'. Every open PR gets a local ZIP.
-          # Only PR titles containing rt-rev-page-inc are published on Pages.
           gh pr list --state open --limit 100 --json number,title,headRefOid,baseRefOid \
             --jq '.[] | [.number, .title, .headRefOid, .baseRefOid] | @tsv' > /tmp/pr-list.tsv
           printf '[]\n' > /tmp/published-prs.json
+          cat > /tmp/site-run.py <<'PYRUN'
+          from functools import partial
+          from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+          from pathlib import Path
+          import webbrowser
+          
+          ROOT = Path(__file__).resolve().parent
+          
+          class NoCacheHandler(SimpleHTTPRequestHandler):
+              def end_headers(self):
+                  self.send_header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
+                  self.send_header('Pragma', 'no-cache')
+                  self.send_header('Expires', '0')
+                  super().end_headers()
+          
+          server = ThreadingHTTPServer(('127.0.0.1', 8000), partial(NoCacheHandler, directory=str(ROOT)))
+          print('Main: http://127.0.0.1:8000/')
+          print('PR reviews: http://127.0.0.1:8000/reviews/')
+          webbrowser.open('http://127.0.0.1:8000/')
+          try:
+              server.serve_forever()
+          except KeyboardInterrupt:
+              pass
+          finally:
+              server.server_close()
+          PYRUN
 
+          # Every open PR gets an individual local ZIP.
+          # Only titles containing rt-rev-page-inc are published on Pages.
           while IFS=$'\t' read -r pr title head base; do
             [ -n "$pr" ] || continue
-            echo "Packaging PR $pr: $title"
+            echo "Building PR $pr: $title"
             git fetch --no-tags origin "$head" "$base"
             git worktree add --detach "/tmp/review-pr-$pr" "$head"
             target="$PWD/site/reviews/pr-$pr"
             mkdir -p "$target"
-
-            # Only build PRs whose Sphinx config and scripts are trusted.
+            # Build only PRs whose Sphinx config and scripts you trust.
             sphinx-build -b html "/tmp/review-pr-$pr/docs" "$target"
             merge_base="$(git merge-base "$base" "$head")"
             git diff "$merge_base" "$head" -- docs > "$target/pr-diff.patch"
             mkdir -p "$target/_static"
             cp "/tmp/review-pr-$pr/RT/reviewtool.js" "$target/_static/reviewtool.js"
             cp "/tmp/review-pr-$pr/RT/reviewtool.css" "$target/_static/reviewtool.css"
-
-            cat > "$target/run.py" <<'PY'
-          from functools import partial
-          from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-          from pathlib import Path
-          import webbrowser
-
-          root = Path(__file__).resolve().parent
-          server = ThreadingHTTPServer(
-              ('127.0.0.1', 8000),
-              partial(SimpleHTTPRequestHandler, directory=str(root))
-          )
-          print('Review available at http://127.0.0.1:8000')
-          webbrowser.open('http://127.0.0.1:8000')
-          server.serve_forever()
-          PY
-
-            zipfile="$GITHUB_WORKSPACE/packages/review-pr-$pr.zip"
-            (cd "$target" && zip -qr "$zipfile" .)
+            cp /tmp/site-run.py "$target/run.py"
+            (cd "$target" && zip -qr "$GITHUB_WORKSPACE/packages/review-pr-$pr.zip" .)
 
             if [[ "${title,,}" == *rt-rev-page-inc* ]]; then
-              echo "Publishing PR $pr to GitHub Pages"
-              cp "$zipfile" "site/downloads/review-pr-$pr.zip"
+              cp "packages/review-pr-$pr.zip" "site/downloads/review-pr-$pr.zip"
               PR_NUMBER="$pr" PR_TITLE="$title" python - <<'PY'
           import json, os
-          path = '/tmp/published-prs.json'
-          with open(path, encoding='utf-8') as f:
-              entries = json.load(f)
-          entries.append({'number': int(os.environ['PR_NUMBER']), 'title': os.environ['PR_TITLE']})
-          with open(path, 'w', encoding='utf-8') as f:
-              json.dump(entries, f)
+          from pathlib import Path
+          p = Path('/tmp/published-prs.json')
+          items = json.loads(p.read_text(encoding='utf-8'))
+          items.append({'number': int(os.environ['PR_NUMBER']), 'title': os.environ['PR_TITLE']})
+          p.write_text(json.dumps(items), encoding='utf-8')
           PY
-              # Python server is for downloaded ZIPs, not the live Pages site.
-              rm "$target/run.py"
             else
-              echo "PR $pr is local-download only; removing it from Pages"
               rm -rf "$target"
             fi
             git worktree remove --force "/tmp/review-pr-$pr"
           done < /tmp/pr-list.tsv
 
-          # Create a browsable review listing and link to it from the main page.
+          # Inject navigation into generated output, never into docs/index.rst.
           python - <<'PY'
-          import html
-          import json
+          import html, json, re
           from pathlib import Path
-
           site = Path('site')
-          reviews = site / 'reviews'
-          reviews.mkdir(exist_ok=True)
-          entries = json.loads(Path('/tmp/published-prs.json').read_text(encoding='utf-8'))
-          rows = '\n'.join(
-              '<li><a href="pr-{n}/">PR #{n}: {title}</a> '
-              '(<a href="../downloads/review-pr-{n}.zip" download>Download ZIP</a>)</li>'.format(
-                  n=item['number'], title=html.escape(item['title'])
-              ) for item in entries
-          ) or '<li>No matching open PRs currently published.</li>'
-          page = ('<!doctype html><html lang="en"><head><meta charset="utf-8">'
-                  '<meta name="viewport" content="width=device-width,initial-scale=1">'
-                  '<title>PR Reviews</title></head><body>'
-                  '<h1>Published PR Reviews</h1><p>Only open PRs whose title contains '
-                  '<code>rt-rev-page-inc</code> appear here.</p><ul>' + rows + '</ul>'
-                  '<p><a href="../">Back to main documentation</a></p></body></html>')
-          (reviews / 'index.html').write_text(page, encoding='utf-8')
-
+          items = json.loads(Path('/tmp/published-prs.json').read_text(encoding='utf-8'))
+          rows = ''.join(
+              f'<li><a href="pr-{item["number"]}/">PR #{item["number"]}: '
+              f'{html.escape(item["title"])}</a> '
+              f'(<a href="../downloads/review-pr-{item["number"]}.zip">Download ZIP</a>)</li>'
+              for item in items
+          ) or '<li>No matching open PRs.</li>'
+          (site / 'reviews' / 'index.html').write_text(
+              '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+              '<meta name="viewport" content="width=device-width,initial-scale=1">'
+              '<title>PR Reviews</title></head><body><h1>PR Reviews</h1><ul>'
+              + rows + '</ul><p><a href="../">Main documentation</a></p></body></html>',
+              encoding='utf-8')
           home = site / 'index.html'
-          if not home.exists():
-              raise SystemExit('Expected Sphinx output site/index.html was not generated')
           text = home.read_text(encoding='utf-8')
-          link = '<p class="pr-review-link"><a href="reviews/">Browse PR reviews</a></p>'
-          if 'class="pr-review-link"' not in text:
-              if '</main>' in text:
-                  text = text.replace('</main>', link + '</main>', 1)
-              elif '</body>' in text:
-                  text = text.replace('</body>', link + '</body>', 1)
-              else:
-                  raise SystemExit('Cannot insert PR review link into site/index.html')
+          link = '<p id="pr-reviews-nav"><a href="reviews/">Browse PR Reviews</a></p>'
+          if 'id="pr-reviews-nav"' not in text:
+              # Put the link immediately after the main heading, so it is visible.
+              text, count = re.subn(r'(</h1\s*>)', lambda m: m.group(1) + link,
+                                    text, count=1, flags=re.IGNORECASE)
+              if not count:
+                  text, count = re.subn(r'(<main\b[^>]*>)', lambda m: m.group(1) + link,
+                                        text, count=1, flags=re.IGNORECASE)
+              if not count:
+                  raise SystemExit('Cannot locate heading or main element in site/index.html')
               home.write_text(text, encoding='utf-8')
           PY
-      - name: Upload local review ZIPs (all open PRs)
+
+          # One root-level run.py serves both main docs and published PR pages.
+          cp /tmp/site-run.py site/run.py
+          (cd site && zip -qr "$GITHUB_WORKSPACE/packages/complete-docs.zip" .)
+      - name: Upload local documentation ZIPs
         uses: actions/upload-artifact@v4
         with:
-          name: pr-review-zips
+          name: documentation-downloads
           path: packages/*.zip
           if-no-files-found: ignore
           retention-days: 30
