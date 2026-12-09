@@ -3,7 +3,8 @@
 
     const STORAGE_KEY = "sphinx-review-findings-v1";
     const DIFF_HIGHLIGHTS_KEY = "sphinx-review-diff-highlights-v1";
-    const PATCH_URL = "/pr-diff.patch";
+    const SCRIPT_URL = document.currentScript.src;
+    const PATCH_URL = new URL("../pr-diff.patch", SCRIPT_URL).href;
 
     let selectedRange = null;
     let selectedText = "";
