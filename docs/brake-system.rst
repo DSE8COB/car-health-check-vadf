@@ -11,7 +11,7 @@ System Overview
 ---------------
 
 The |EBS| shall provide safe and predictable deceleration
-declaration should be compliant and ASPICE relevant 100345SD
+declaration should be compliant and ASPICE relevant 100345SDD
 under all supported operating conditions should be met, lets check the final change.
 
 The system continuously evaluates vehicle speed, requested
