@@ -1,0 +1,88 @@
+name: Publish main docs and PR review packages
+on:
+  push:
+    branches: [main]
+  workflow_run:
+    workflows: ['Build Sphinx PR validation']
+    types: [completed]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pull-requests: read
+  pages: write
+  id-token: write
+concurrency:
+  group: sphinx-pages
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install sphinx sphinx-rtd-theme
+      - name: Build main and PR sites
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          sphinx-build -b html docs site
+          touch site/.nojekyll
+          mkdir -p site/reviews packages
+          gh pr list --state open --limit 100 --json number,headRefOid,baseRefOid --jq '.[] | [.number, .headRefOid, .baseRefOid] | @tsv' > /tmp/pr-list.tsv
+          while IFS=$'\t' read -r pr head base; do
+            [ -n "$pr" ] || continue
+            echo "Building PR $pr: $head against $base"
+            git fetch --no-tags origin "$head" "$base"
+            git worktree add --detach "/tmp/review-pr-$pr" "$head"
+            target="$PWD/site/reviews/pr-$pr"
+            mkdir -p "$target"
+            # Only publish PRs whose Sphinx configuration and scripts you trust.
+            sphinx-build -b html "/tmp/review-pr-$pr/docs" "$target"
+            merge_base="$(git merge-base "$base" "$head")"
+            git diff "$merge_base" "$head" -- docs > "$target/pr-diff.patch"
+            mkdir -p "$target/_static"
+            cp "/tmp/review-pr-$pr/RT/reviewtool.js" "$target/_static/reviewtool.js"
+            cp "/tmp/review-pr-$pr/RT/reviewtool.css" "$target/_static/reviewtool.css"
+            cat > "$target/run.py" <<'PY'
+          from functools import partial
+          from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+          from pathlib import Path
+          import webbrowser
+
+          root = Path(__file__).resolve().parent
+          server = ThreadingHTTPServer(('127.0.0.1', 8000), partial(SimpleHTTPRequestHandler, directory=str(root)))
+          print('Review available at http://127.0.0.1:8000')
+          webbrowser.open('http://127.0.0.1:8000')
+          server.serve_forever()
+          PY
+            (cd "$target" && zip -qr "$GITHUB_WORKSPACE/packages/review-pr-$pr.zip" .)
+            rm "$target/run.py"
+            git worktree remove --force "/tmp/review-pr-$pr"
+          done < /tmp/pr-list.tsv
+      - name: Upload local review ZIPs
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr-review-zips
+          path: packages/*.zip
+          if-no-files-found: ignore
+          retention-days: 30
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+      - name: Deploy site
+        id: deployment
+        uses: actions/deploy-pages@v4
