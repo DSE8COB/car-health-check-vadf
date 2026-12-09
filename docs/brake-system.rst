@@ -58,7 +58,7 @@ Important Information
 .. note::
 
    Changes to ``BRK-001`` or ``BRK-002`` require an
-   independent safety review before approval.
+   independent safety review before approvals.
 
 Braking Behaviour
 -----------------
