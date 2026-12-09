@@ -16,7 +16,7 @@ under all supported operating conditions should be met, lets check the final cha
 
 The system continuously evaluates vehicle speed, requested
 brake pressure and actual brake pressure to determine the
-required braking mode.
+required braking mode as suitable.
 
 .. warning::
 
