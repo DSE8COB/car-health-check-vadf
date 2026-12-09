@@ -6,13 +6,10 @@ author = 'Dinesh Senthilvel'
 release = '1.0.0'
 
 # Extensions
-extensions = [
-    'myst_parser'
-]
+extensions = []
 
-# Markdown support
 source_suffix = {
-    '.md': 'markdown',
+    '.rst': 'restructuredtext',
 }
 
 master_doc = 'index'
@@ -44,3 +41,11 @@ html_title = 'Car Health Check Documentation'
 
 # Enable section anchors
 myst_heading_anchors = 3
+
+html_js_files = [
+    "reviewtool.js",
+]
+
+html_css_files = [
+    "reviewtool.css",
+]
