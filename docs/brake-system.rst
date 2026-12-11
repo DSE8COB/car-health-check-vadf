@@ -10,7 +10,7 @@ Brake System Specification
 System Overview
 ---------------
 
-The |EBS| shall provide safe and predictable deceleration
+The |EBS| shall provide a safe and predictable deceleration
 under all supported operating conditions. Declaration compliance
 with ASPICE-relevant reference ``100345SDD`` shall be reviewed.
 The system continuously evaluates vehicle speed, requested brake
